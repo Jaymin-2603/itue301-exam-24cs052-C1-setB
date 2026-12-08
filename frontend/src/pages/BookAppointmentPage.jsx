@@ -20,6 +20,7 @@ function BookAppointmentPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [bookingComplete, setBookingComplete] = useState(false)
+  const [confirmedAppointmentNo, setConfirmedAppointmentNo] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,6 +54,7 @@ function BookAppointmentPage() {
   const handleChange = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
     setBookingComplete(false)
+    setConfirmedAppointmentNo('')
     setSubmitError('')
   }
 
@@ -61,7 +63,7 @@ function BookAppointmentPage() {
     setSubmitError('')
     setIsSubmitting(true)
     try {
-      await requestApi('/api/v1/appointments', {
+      const response = unwrapData(await requestApi('/api/v1/appointments', {
         method: 'POST',
         token,
         body: JSON.stringify({
@@ -70,7 +72,9 @@ function BookAppointmentPage() {
           timeSlot: form.timeSlot,
           visitType: form.visitType,
         }),
-      })
+      }))
+      const appointment = response?.appointment ?? response
+      setConfirmedAppointmentNo(appointment?.appointmentNo ?? '')
       setBookingComplete(true)
     } catch (error) {
       setSubmitError(error.message || 'We couldn’t book that visit. Please try another time.')
@@ -159,7 +163,10 @@ function BookAppointmentPage() {
               {submitError && <p className="form-error" role="alert">{submitError}</p>}
               {bookingComplete && (
                 <div className="success-message" role="status">
-                  Your appointment request is in. <Link to="/my-appointments">View your appointments</Link>
+                  {confirmedAppointmentNo
+                    ? <>Appointment confirmed: <strong>{confirmedAppointmentNo}</strong>. </>
+                    : 'Your appointment request is in. '}
+                  <Link to="/my-appointments">View your appointments</Link>
                 </div>
               )}
 

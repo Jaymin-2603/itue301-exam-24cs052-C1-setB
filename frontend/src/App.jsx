@@ -17,7 +17,7 @@ function App() {
         <div className="app-shell">
           <NavBar />
           <main className="app-main">
-            <Suspense fallback={<div className="route-loading">Opening your workspace…</div>}>
+            <Suspense fallback={<div className="route-loading">Loading doctor tools…</div>}>
               <Routes>
                 <Route path="/" element={<LoginPage />} />
                 <Route

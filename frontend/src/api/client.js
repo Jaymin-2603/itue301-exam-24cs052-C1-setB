@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
+const API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || ''
 
 export async function requestApi(path, { token, ...options } = {}) {
   const headers = new Headers(options.headers || {})
@@ -23,7 +23,14 @@ export async function requestApi(path, { token, ...options } = {}) {
   }
 
   if (!response.ok) {
-    throw new Error(payload?.message || `Request failed (${response.status})`)
+    const message = typeof payload?.message === 'string'
+      ? payload.message
+      : typeof payload?.error === 'string'
+        ? payload.error
+        : `Request failed (${response.status})`
+    const error = new Error(message)
+    error.status = response.status
+    throw error
   }
   return payload
 }
