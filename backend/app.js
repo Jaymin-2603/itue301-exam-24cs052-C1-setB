@@ -6,6 +6,8 @@ const User = require('./models/User')
 const Doctor = require('./models/Doctor')
 const Appointment = require('./models/Appointment')
 const { ACTIVE_STATUS_FLOW } = require('./constants/appointment')
+const appointmentEvents = require('./events/appointmentEvents')
+const { doctorCache, DOCTORS_CACHE_KEY } = require('./cache/doctorCache')
 const requestLogger = require('./middleware/requestLogger')
 const { createAuthGuard } = require('./middleware/authGuard')
 const authorize = require('./middleware/authorize')
@@ -38,6 +40,8 @@ function createApp({
   UserModel = User,
   DoctorModel = Doctor,
   AppointmentModel = Appointment,
+  doctorCache: doctorsCache = doctorCache,
+  appointmentEvents: appointmentEventBus = appointmentEvents,
   jwtSecret,
   hashPassword = (password) => bcrypt.hash(password, 12),
   verifyPassword = (password, hash) => bcrypt.compare(password, hash),
@@ -95,7 +99,18 @@ function createApp({
   })
 
   app.get('/api/v1/doctors', async (req, res) => {
-    const doctors = await DoctorModel.find().sort({ name: 1 })
+    const cachedDoctors = doctorsCache.get(DOCTORS_CACHE_KEY)
+    if (cachedDoctors !== undefined) {
+      res.set('X-Cache', 'HIT')
+      return res.status(200).json({ success: true, data: { doctors: cachedDoctors } })
+    }
+
+    const doctorRecords = await DoctorModel.find().sort({ name: 1 })
+    const doctors = doctorRecords.map((doctor) => (
+      typeof doctor?.toObject === 'function' ? doctor.toObject() : doctor
+    ))
+    doctorsCache.set(DOCTORS_CACHE_KEY, doctors)
+    res.set('X-Cache', 'MISS')
     return res.status(200).json({ success: true, data: { doctors } })
   })
 
@@ -105,6 +120,7 @@ function createApp({
 
     doctor.isAvailable = !doctor.isAvailable
     await doctor.save()
+    doctorsCache.del(DOCTORS_CACHE_KEY)
     return res.status(200).json({ success: true, data: { doctor } })
   })
 
@@ -133,6 +149,12 @@ function createApp({
       visitType: req.body.visitType,
       fee: calculateAppointmentFee(doctor.consultationFee, req.body.visitType),
       status: 'booked',
+    })
+    appointmentEventBus.emit('appointment-booked', {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date: appointment.date,
+      timeSlot: appointment.timeSlot,
     })
     return res.status(201).json({ success: true, data: { appointment } })
   })

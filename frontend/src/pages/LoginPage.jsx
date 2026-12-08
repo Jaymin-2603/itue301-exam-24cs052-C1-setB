@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { requestApi, unwrapData } from '../api/client.js'
 import { useAuth } from '../context/useAuth.js'
 
@@ -94,7 +94,7 @@ function LoginPage() {
             <span aria-hidden="true">↗</span>
           </button>
         </form>
-        <p className="login-footnote">Need access? Contact the clinic team to set up your account.</p>
+        <p className="login-footnote">New to MediSlot? <Link to="/signup">Create an account</Link></p>
       </div>
     </section>
   )

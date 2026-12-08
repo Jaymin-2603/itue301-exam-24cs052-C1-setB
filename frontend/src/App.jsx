@@ -5,6 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import BookAppointmentPage from './pages/BookAppointmentPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import SignUpPage from './pages/SignUpPage.jsx'
 import MyAppointmentsPage from './pages/MyAppointmentsPage.jsx'
 import './App.css'
 
@@ -20,6 +21,7 @@ function App() {
             <Suspense fallback={<div className="route-loading">Loading doctor tools…</div>}>
               <Routes>
                 <Route path="/" element={<LoginPage />} />
+                <Route path="/signup" element={<SignUpPage />} />
                 <Route
                   path="/book"
                   element={

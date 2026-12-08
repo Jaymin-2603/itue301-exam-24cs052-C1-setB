@@ -2,10 +2,14 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
+const NodeCache = require('node-cache')
+const EventEmitter = require('node:events')
 const { createApp } = require('../app')
 const User = require('../models/User')
 const Doctor = require('../models/Doctor')
 const Appointment = require('../models/Appointment')
+const { doctorCache: sharedDoctorCache, DOCTORS_CACHE_KEY } = require('../cache/doctorCache')
+const { handleAppointmentBooked } = require('../listeners/reminderListener')
 
 const SECRET = 'unit-test-secret-that-is-long-enough'
 const PATIENT_ID = '64b000000000000000000001'
@@ -18,7 +22,7 @@ function bearer(role = 'patient', id = PATIENT_ID) {
 }
 
 async function withApi(t, dependencies, run) {
-  const app = createApp({ jwtSecret: SECRET, ...dependencies })
+  const app = createApp({ jwtSecret: SECRET, appointmentEvents: new EventEmitter(), ...dependencies })
   const server = app.listen(0, '127.0.0.1')
   t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())))
   await new Promise((resolve) => server.once('listening', resolve))
@@ -193,6 +197,102 @@ test('an occupied doctor/date/time slot returns 409 and is not saved', async (t)
     assert.equal(response.status, 409)
     assert.equal(createCount, 0)
   })
+})
+
+test('doctor list cache returns MISS then HIT and doctor availability changes invalidate it', async (t) => {
+  assert.equal(sharedDoctorCache.options.stdTTL, 60)
+  const cache = new NodeCache({ stdTTL: 60, useClones: true })
+  const doctor = {
+    _id: DOCTOR_ID,
+    name: 'Mira Shah',
+    specialization: 'Dermatology',
+    consultationFee: 650,
+    isAvailable: true,
+    save: async function save() { return this },
+  }
+  let databaseReads = 0
+  const DoctorModel = {
+    find: () => ({ sort: async () => { databaseReads += 1; return [doctor] } }),
+    findById: async () => doctor,
+  }
+  await withApi(t, { DoctorModel, doctorCache: cache }, async (request) => {
+    const miss = await request('/api/v1/doctors')
+    const missBody = await miss.json()
+    assert.equal(miss.status, 200)
+    assert.equal(miss.headers.get('x-cache'), 'MISS')
+    assert.equal(missBody.data.doctors[0].isAvailable, true)
+
+    const hit = await request('/api/v1/doctors')
+    assert.equal(hit.headers.get('x-cache'), 'HIT')
+    assert.equal(databaseReads, 1)
+
+    const toggle = await request(`/api/v1/doctors/${DOCTOR_ID}`, {
+      method: 'PATCH', headers: { authorization: bearer('doctor') },
+    })
+    assert.equal(toggle.status, 200)
+    assert.equal(cache.get(DOCTORS_CACHE_KEY), undefined)
+
+    const refreshed = await request('/api/v1/doctors')
+    const refreshedBody = await refreshed.json()
+    assert.equal(refreshed.headers.get('x-cache'), 'MISS')
+    assert.equal(refreshedBody.data.doctors[0].isAvailable, false)
+    assert.equal(databaseReads, 2)
+  })
+})
+
+test('booking emits appointment details and does not wait for an asynchronous listener', async (t) => {
+  const eventBus = new EventEmitter()
+  const doctor = { _id: DOCTOR_ID, name: 'Mira Shah', consultationFee: 650, isAvailable: true }
+  const appointment = {
+    _id: APPOINTMENT_ID,
+    appointmentNo: 'MS2026120812345',
+    date: new Date(`${TOMORROW}T00:00:00.000Z`),
+    timeSlot: '09:00',
+    visitType: 'in-person',
+    fee: 650,
+    status: 'booked',
+  }
+  const DoctorModel = { findById: async () => doctor }
+  const AppointmentModel = { findOne: async () => null, create: async () => appointment }
+  let eventPayload
+  let listenerFinished = false
+  eventBus.on('appointment-booked', (payload) => { eventPayload = payload })
+  eventBus.on('appointment-booked', () => new Promise((resolve) => {
+    setTimeout(() => { listenerFinished = true; resolve() }, 2000)
+  }))
+
+  await withApi(t, { DoctorModel, AppointmentModel, appointmentEvents: eventBus }, async (request) => {
+    const startedAt = performance.now()
+    const response = await request('/api/v1/appointments', {
+      method: 'POST', headers: { authorization: bearer() },
+      body: JSON.stringify({ doctorId: DOCTOR_ID, date: TOMORROW, timeSlot: '09:00', visitType: 'in-person' }),
+    })
+    const elapsedMs = performance.now() - startedAt
+    assert.equal(response.status, 201)
+    assert.ok(elapsedMs < 2000, `booking waited ${elapsedMs.toFixed(1)}ms for the listener`)
+    assert.equal(listenerFinished, false)
+    assert.deepEqual(eventPayload, {
+      appointmentNo: appointment.appointmentNo,
+      doctorName: doctor.name,
+      date: appointment.date,
+      timeSlot: appointment.timeSlot,
+    })
+  })
+})
+
+test('reminder listener catches and logs simulated SMS failures', async () => {
+  const errors = []
+  const previousError = console.error
+  console.error = (...parts) => errors.push(parts.join(' '))
+  try {
+    await handleAppointmentBooked({ appointmentNo: 'MS-test' }, async () => {
+      throw new Error('simulated SMS failure')
+    })
+  } finally {
+    console.error = previousError
+  }
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /simulated SMS failure/)
 })
 
 test('a cancelled booking does not block the same slot from being booked again', async (t) => {

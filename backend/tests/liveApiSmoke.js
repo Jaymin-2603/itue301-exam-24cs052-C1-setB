@@ -3,10 +3,13 @@ const path = require('node:path')
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') })
 
 const mongoose = require('mongoose')
+const { performance } = require('node:perf_hooks')
 const User = require('../models/User')
 const Doctor = require('../models/Doctor')
 const Appointment = require('../models/Appointment')
+const { doctorCache, DOCTORS_CACHE_KEY } = require('../cache/doctorCache')
 const { createApp } = require('../app')
+require('../listeners/reminderListener')
 
 async function runLiveApiSmoke() {
   if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
@@ -28,6 +31,7 @@ async function runLiveApiSmoke() {
     await new Promise((resolve) => server.once('listening', resolve))
     const address = server.address()
     const send = async (pathName, { method = 'GET', token, body } = {}) => {
+      const startedAt = performance.now()
       const response = await fetch(`http://127.0.0.1:${address.port}${pathName}`, {
         method,
         headers: {
@@ -36,7 +40,13 @@ async function runLiveApiSmoke() {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
-      return { status: response.status, body: await response.json() }
+      const responseBody = await response.json()
+      return {
+        status: response.status,
+        body: responseBody,
+        cache: response.headers.get('x-cache'),
+        elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
+      }
     }
 
     const patientRegister = await send('/api/v1/auth/register', {
@@ -74,12 +84,26 @@ async function runLiveApiSmoke() {
     seededDoctorId = doctor._id
     originalAvailability = doctor.isAvailable
 
-    const toggledOff = await send(`/api/v1/doctors/${seededDoctorId}`, { method: 'PATCH', token: doctorToken })
-    assert.equal(toggledOff.status, 200)
-    assert.equal(toggledOff.body.data.doctor.isAvailable, false)
-    const toggledOn = await send(`/api/v1/doctors/${seededDoctorId}`, { method: 'PATCH', token: doctorToken })
-    assert.equal(toggledOn.status, 200)
-    assert.equal(toggledOn.body.data.doctor.isAvailable, true)
+    const cacheSamples = { MISS: [], HIT: [] }
+    doctorCache.del(DOCTORS_CACHE_KEY)
+    for (let sample = 0; sample < 3; sample += 1) {
+      const miss = await send('/api/v1/doctors')
+      assert.equal(miss.status, 200)
+      assert.equal(miss.cache, 'MISS')
+      cacheSamples.MISS.push(miss.elapsedMs)
+
+      const hit = await send('/api/v1/doctors')
+      assert.equal(hit.status, 200)
+      assert.equal(hit.cache, 'HIT')
+      cacheSamples.HIT.push(hit.elapsedMs)
+
+      if (sample < 2) {
+        const toggled = await send(`/api/v1/doctors/${seededDoctorId}`, { method: 'PATCH', token: doctorToken })
+        assert.equal(toggled.status, 200)
+        assert.equal(doctorCache.get(DOCTORS_CACHE_KEY), undefined)
+      }
+    }
+    console.log(`[CACHE-TIMINGS] ${JSON.stringify(cacheSamples)}`)
 
     const appointmentDate = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10)
     const firstBooking = await send('/api/v1/appointments', {
@@ -87,6 +111,7 @@ async function runLiveApiSmoke() {
       body: { doctorId: seededDoctorId, date: appointmentDate, timeSlot: '09:00', visitType: 'video', fee: 1 },
     })
     assert.equal(firstBooking.status, 201)
+    assert.ok(firstBooking.elapsedMs < 2000, `booking waited ${firstBooking.elapsedMs}ms for the reminder`)
     const firstAppointment = firstBooking.body.data.appointment
     assert.equal(firstAppointment.fee, Math.round(doctor.consultationFee * 0.8))
 
@@ -132,6 +157,7 @@ async function runLiveApiSmoke() {
     console.log('Live API smoke passed: auth, role guard, doctors, booking, conflict, patient list, cancellation, and status flow.')
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve))
+    doctorCache.del(DOCTORS_CACHE_KEY)
     if (patientId) await Appointment.deleteMany({ patientId })
     if (seededDoctorId && originalAvailability !== undefined) {
       await Doctor.updateOne({ _id: seededDoctorId }, { $set: { isAvailable: originalAvailability } })

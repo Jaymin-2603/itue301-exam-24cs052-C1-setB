@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "MediSlot doctors cache timing",
+    "description": "Collects three X-Cache MISS and three HIT response times. Requires a local backend and the doctorToken/doctorId environment variables.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "doctorId", "value": "" },
+    { "key": "doctorToken", "value": "" },
+    { "key": "missTimes", "value": "[]" },
+    { "key": "hitTimes", "value": "[]" }
+  ],
+  "item": [
+    {
+      "name": "Reset cache (doctor availability toggle)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Authorization", "value": "Bearer {{doctorToken}}" }],
+        "url": "{{baseUrl}}/api/v1/doctors/{{doctorId}}"
+      },
+      "event": [{
+        "listen": "test",
+        "script": { "type": "text/javascript", "exec": [
+          "pm.test('Reset returns 200', () => pm.response.to.have.status(200));"
+        ] }
+      }]
+    },
+    {
+      "name": "MISS 1",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');"
+      ] } }]
+    },
+    {
+      "name": "HIT 1",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');"
+      ] } }]
+    },
+    {
+      "name": "Invalidate cache (doctor availability toggle)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Authorization", "value": "Bearer {{doctorToken}}" }],
+        "url": "{{baseUrl}}/api/v1/doctors/{{doctorId}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Invalidation returns 200', () => pm.response.to.have.status(200));"
+      ] } }]
+    },
+    {
+      "name": "MISS 2",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');"
+      ] } }]
+    },
+    {
+      "name": "HIT 2",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');"
+      ] } }]
+    },
+    {
+      "name": "Invalidate cache (doctor availability toggle)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Authorization", "value": "Bearer {{doctorToken}}" }],
+        "url": "{{baseUrl}}/api/v1/doctors/{{doctorId}}"
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Invalidation returns 200', () => pm.response.to.have.status(200));"
+      ] } }]
+    },
+    {
+      "name": "MISS 3",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');"
+      ] } }]
+    },
+    {
+      "name": "HIT 3",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/doctors" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const label = pm.info.requestName.split(' ')[0];",
+        "const expected = label;",
+        "const actual = pm.response.headers.get('X-Cache');",
+        "pm.test('X-Cache is ' + expected, () => pm.expect(actual).to.eql(expected));",
+        "const key = expected === 'MISS' ? 'missTimes' : 'hitTimes';",
+        "const samples = JSON.parse(pm.collectionVariables.get(key) || '[]');",
+        "samples.push(pm.response.responseTime);",
+        "pm.collectionVariables.set(key, JSON.stringify(samples));",
+        "console.log('POSTMAN_CACHE_TIMING ' + pm.info.requestName + ' ' + pm.response.responseTime + 'ms');",
+        "const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;",
+        "console.log('POSTMAN_CACHE_AVERAGES ' + JSON.stringify({ MISS: mean(JSON.parse(pm.collectionVariables.get('missTimes') || '[]')), HIT: mean(JSON.parse(pm.collectionVariables.get('hitTimes') || '[]')) }));"
+      ] } }]
+    }
+  ]
+}
