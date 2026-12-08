@@ -20,12 +20,12 @@
 }
 
 html {
-  min-width: 100vw;
+  min-width: 320px;
   min-height: 100vh;
 }
 
 body {
-  min-width: 100vw;
+  min-width: 320px;
   min-height: 100vh;
   margin: 0;
 }

@@ -46,6 +46,8 @@ npm start
 
 The seed script adds three doctors, including one unavailable doctor, and is safe to rerun. Register accounts through `/api/v1/auth/register`; that endpoint always creates a patient. To grant a registered account doctor access, update its role directly in MongoDB, for example: `db.users.updateOne({ email: "doctor@example.com" }, { $set: { role: "doctor" } })`.
 
+To add a linked demo patient, doctor login/profile, and booked appointment, run `npm run seed:demo` from `backend/`. It is idempotent and prints generated passwords only when it creates the accounts.
+
 The server prints a clear connection state without exposing the URI or credentials:
 
 ```text
